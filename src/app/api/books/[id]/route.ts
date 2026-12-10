@@ -3,7 +3,7 @@ import type { InValue } from "@libsql/client";
 import { cookies } from "next/headers";
 import { db, ensureSchema, nowIso, tableName } from "@/lib/db";
 import { COOKIE_NAME, getUserType } from "@/lib/auth";
-import { matchFlower, QuotaExceededError } from "@/lib/gemini";
+import { matchFlower, QuotaExceededError, type QuotaKind } from "@/lib/gemini";
 import { getSeason, getFlowersBySeason } from "@/lib/flowers";
 import { normalizeCoverUrl } from "@/lib/cover-url";
 
@@ -112,7 +112,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
   // 꽃 매칭은 동기로 수행해 결과(성공/한도 초과)를 사용자에게 바로 알린다.
   // 한도 초과 시 꽃은 비워두고 flowerQuotaExceeded로 안내한다(정원 동기화로 재시도 가능).
-  let flowerQuotaExceeded = false;
+  let flowerQuotaKind: QuotaKind | null = null;
   if (pendingFlowerReview) {
     const reviewForFlower = pendingFlowerReview;
     const dateForFlower = pendingFlowerDate ?? new Date().toISOString();
@@ -131,7 +131,7 @@ export async function PATCH(req: Request, { params }: Params) {
       }
     } catch (e) {
       if (e instanceof QuotaExceededError) {
-        flowerQuotaExceeded = true;
+        flowerQuotaKind = e.kind;
       }
       // 그 외 오류는 꽃만 비운 채 저장은 유지(정원 동기화 버튼으로 재시도 가능)
     }
@@ -142,7 +142,11 @@ export async function PATCH(req: Request, { params }: Params) {
     args: [id],
   });
 
-  return NextResponse.json({ book: book.rows[0], flowerQuotaExceeded });
+  return NextResponse.json({
+    book: book.rows[0],
+    flowerQuotaExceeded: flowerQuotaKind !== null,
+    flowerQuotaKind,
+  });
 }
 
 export async function DELETE(_req: Request, { params }: Params) {

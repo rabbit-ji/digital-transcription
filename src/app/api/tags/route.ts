@@ -24,5 +24,14 @@ export async function GET() {
     count: Number(r.count),
   }));
 
-  return NextResponse.json({ tags });
+  // 아직 태그를 붙이지 않은 필사 수 — 인용 사전이 "새 필사 N개에 태그 붙이는 중"을 안내하고
+  // 0이면 태그 추출 요청 자체를 생략하는 데 쓴다(AI 호출 없음).
+  const pendingResult = await db(userType).execute(
+    `SELECT COUNT(*) AS c FROM ${tableName(userType, "passages")}
+     WHERE (tags_extracted IS NULL OR tags_extracted = 0)
+       AND content IS NOT NULL AND TRIM(content) <> ''`
+  );
+  const pending = Number(pendingResult.rows[0]?.c ?? 0);
+
+  return NextResponse.json({ tags, pending });
 }

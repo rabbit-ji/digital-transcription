@@ -26,6 +26,9 @@ function DictionaryContent() {
   const selectedTag = searchParams.get("tag") ?? null;
 
   const [tags, setTags] = useState<TagInfo[]>([]);
+  const [tagsLoaded, setTagsLoaded] = useState(false);
+  const [extractingCount, setExtractingCount] = useState(0); // 지금 태그를 붙이는 중인 새 필사 수
+  const [extractNotice, setExtractNotice] = useState("");
   const [passages, setPassages] = useState<PassageWithBook[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -34,18 +37,49 @@ function DictionaryContent() {
   const [tagsExpanded, setTagsExpanded] = useState(false);
 
   useEffect(() => {
-    // 진입 시 아직 태그가 없는 필사만 한 번씩 추출(이미 처리한 건 캐시되어 건너뜀)한 뒤
-    // 태그 목록을 불러온다. 추출이 실패하거나 한도에 걸려도 기존 태그는 그대로 보여준다.
-    (async () => {
-      try {
-        await fetch("/api/tags/extract", { method: "POST" });
-      } catch {
-        // 무시: 기존 태그만 표시
-      }
+    // 1) 이미 있는 태그를 먼저 보여준다(기다리지 않음).
+    // 2) 태그 없는 새 필사가 있을 때만 뒤에서 태그를 붙이고, 끝나면 목록을 새로 고친다.
+    //    추출이 실패하거나 한도에 걸려도 기존 태그는 그대로 보인다.
+    let cancelled = false;
+    async function loadTags(): Promise<number> {
       const r = await fetch("/api/tags");
       const d = await r.json();
-      setTags(d.tags ?? []);
+      if (!cancelled) {
+        setTags(d.tags ?? []);
+        setTagsLoaded(true);
+      }
+      return Number(d.pending ?? 0);
+    }
+    (async () => {
+      let pending = 0;
+      try {
+        pending = await loadTags();
+      } catch {
+        if (!cancelled) setTagsLoaded(true);
+        return;
+      }
+      if (pending === 0 || cancelled) return;
+
+      setExtractingCount(pending);
+      try {
+        const res = await fetch("/api/tags/extract", { method: "POST" });
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.quotaKind === "daily") {
+          setExtractNotice(`오늘 AI 사용량을 다 써서 필사 ${data.remaining}개는 내일 태그를 붙일게요.`);
+        } else if (data.quotaKind === "minute") {
+          setExtractNotice(`AI가 잠시 바빠서 필사 ${data.remaining}개는 다음에 들어올 때 태그를 붙일게요.`);
+        } else if (data.remaining > 0) {
+          setExtractNotice(`필사 ${data.remaining}개는 다음에 들어올 때 다시 태그를 붙여볼게요.`);
+        }
+        await loadTags();
+      } catch {
+        // 무시: 기존 태그만 표시
+      } finally {
+        if (!cancelled) setExtractingCount(0);
+      }
     })();
+    return () => { cancelled = true; };
   }, []);
 
   const filteredTags = tags.filter((t) => t.count > 0);
@@ -92,14 +126,32 @@ function DictionaryContent() {
         </div>
       </div>
 
-      {filteredTags.length === 0 ? (
+      {!tagsLoaded ? (
         <div className="bg-stone-50 rounded-2xl p-8 text-center border border-stone-100">
           <p className="text-3xl mb-3">🏷️</p>
-          <p className="text-stone-500 text-sm">아직 태그가 없어요.</p>
-          <p className="text-stone-400 text-xs mt-1">필사를 추가하면 AI가 자동으로 태그를 붙여드려요.</p>
+          <p className="text-stone-400 text-sm">태그를 불러오는 중…</p>
+        </div>
+      ) : filteredTags.length === 0 ? (
+        <div className="bg-stone-50 rounded-2xl p-8 text-center border border-stone-100">
+          <p className="text-3xl mb-3">🏷️</p>
+          {extractingCount > 0 ? (
+            <p className="text-stone-500 text-sm">새 필사 {extractingCount}개에 AI가 태그를 붙이고 있어요…</p>
+          ) : (
+            <>
+              <p className="text-stone-500 text-sm">아직 태그가 없어요.</p>
+              <p className="text-stone-400 text-xs mt-1">필사를 추가하면 AI가 자동으로 태그를 붙여드려요.</p>
+            </>
+          )}
+          {extractNotice && <p className="text-stone-400 text-xs mt-2">{extractNotice}</p>}
         </div>
       ) : (
         <div>
+          {extractingCount > 0 && (
+            <p className="text-xs text-stone-400 mb-2">✨ 새 필사 {extractingCount}개에 태그를 붙이는 중…</p>
+          )}
+          {extractingCount === 0 && extractNotice && (
+            <p className="text-xs text-stone-400 mb-2">{extractNotice}</p>
+          )}
           <div
             ref={tagContainerRef}
             className={`flex flex-wrap gap-2 overflow-hidden ${tagsExpanded ? "" : "max-h-[104px]"}`}

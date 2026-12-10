@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { db, ensureSchema, tableName } from "@/lib/db";
-import { matchFlower, QuotaExceededError } from "@/lib/gemini";
+import { matchFlower, QuotaExceededError, type QuotaKind } from "@/lib/gemini";
 import { getSeason, getFlowersBySeason } from "@/lib/flowers";
 import { COOKIE_NAME, getUserType } from "@/lib/auth";
 
@@ -16,7 +16,7 @@ interface SyncFailure {
 interface SyncOutcome {
   rematched: number;
   remaining: number; // 아직 꽃이 없는 채로 남은 책 수
-  quotaExceeded: boolean;
+  quotaKind: QuotaKind | null; // 한도에 걸렸으면 종류(하루/분당)
   failed: SyncFailure[];
 }
 
@@ -34,7 +34,7 @@ async function countEmptyFlowers(userType: UserType): Promise<number> {
 /**
  * 한 테이블에서 꽃이 비어있는 책만 골라 등록 오래된 순으로 새로 부여한다.
  * 이미 flower_name이 있는 책은 건드리지 않는다(재동기화 금지).
- * 일일 한도(429)를 만나면 처리한 만큼만 반영하고 중단한다.
+ * 한도(429, 하루/분당)를 만나면 처리한 만큼만 반영하고 중단한다.
  */
 async function syncEmptyFlowers(userType: UserType): Promise<SyncOutcome> {
   await ensureSchema(userType);
@@ -48,7 +48,7 @@ async function syncEmptyFlowers(userType: UserType): Promise<SyncOutcome> {
 
   const total = result.rows.length;
   let rematched = 0;
-  let quotaExceeded = false;
+  let quotaKind: QuotaKind | null = null;
   const failed: SyncFailure[] = [];
 
   for (const row of result.rows) {
@@ -76,14 +76,14 @@ async function syncEmptyFlowers(userType: UserType): Promise<SyncOutcome> {
       }
     } catch (e) {
       if (e instanceof QuotaExceededError) {
-        quotaExceeded = true;
+        quotaKind = e.kind;
         break; // 남은 책은 다음 동기화 때 이어서 처리
       }
       failed.push({ userType, id, reason: e instanceof Error ? e.message : String(e) });
     }
   }
 
-  return { rematched, remaining: total - rematched, quotaExceeded, failed };
+  return { rematched, remaining: total - rematched, quotaKind, failed };
 }
 
 export async function POST() {
@@ -96,16 +96,17 @@ export async function POST() {
   // 관리자가 실행하면 관리자/게스트 데이터 모두 동기화한다.
   const adminResult = await syncEmptyFlowers("admin");
 
-  // 관리자 처리 중 한도에 걸렸다면 게스트는 매칭 없이 남은 개수만 센다(토큰 절약).
-  const guestResult: SyncOutcome = adminResult.quotaExceeded
-    ? { rematched: 0, remaining: await countEmptyFlowers("guest"), quotaExceeded: true, failed: [] }
+  // 관리자 처리 중 한도(하루/분당)에 걸렸다면 게스트는 매칭 없이 남은 개수만 센다(토큰 절약).
+  const guestResult: SyncOutcome = adminResult.quotaKind
+    ? { rematched: 0, remaining: await countEmptyFlowers("guest"), quotaKind: adminResult.quotaKind, failed: [] }
     : await syncEmptyFlowers("guest");
 
   return NextResponse.json({
     ok: true,
     rematched: adminResult.rematched + guestResult.rematched,
     remaining: adminResult.remaining + guestResult.remaining,
-    quotaExceeded: adminResult.quotaExceeded || guestResult.quotaExceeded,
+    quotaExceeded: Boolean(adminResult.quotaKind || guestResult.quotaKind),
+    quotaKind: adminResult.quotaKind ?? guestResult.quotaKind,
     failed: [...adminResult.failed, ...guestResult.failed],
   });
 }

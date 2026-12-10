@@ -8,6 +8,7 @@ interface SyncResult {
   rematched: number;
   remaining: number;
   quotaExceeded: boolean;
+  quotaKind?: "daily" | "minute" | null;
 }
 
 export function SyncButton() {
@@ -24,10 +25,11 @@ export function SyncButton() {
       setResult(data);
 
       if (data.quotaExceeded) {
+        const done = data.rematched > 0 ? `${data.rematched}개는 매칭했고, ` : "";
         alert(
-          `오늘의 AI 꽃 매칭 한도를 모두 사용했어요.\n` +
-            `${data.rematched > 0 ? `${data.rematched}개는 매칭했고, ` : ""}` +
-            `${data.remaining}개가 남았어요. 내일 다시 '꽃 동기화'를 눌러주세요.`
+          data.quotaKind === "daily"
+            ? `오늘의 AI 꽃 매칭 한도를 모두 사용했어요.\n${done}${data.remaining}개가 남았어요. 내일 다시 '꽃 동기화'를 눌러주세요.`
+            : `AI가 잠시 바빠요.\n${done}${data.remaining}개가 남았어요. 1분쯤 뒤에 다시 '꽃 동기화'를 눌러주세요.`
         );
       }
       router.refresh();
@@ -38,7 +40,7 @@ export function SyncButton() {
 
   const resultText = result
     ? result.quotaExceeded
-      ? `한도 초과 — ${result.remaining}개 남음`
+      ? `${result.quotaKind === "daily" ? "오늘 한도 초과" : "잠시 후 다시"} — ${result.remaining}개 남음`
       : result.rematched > 0
         ? `새로 매칭 ${result.rematched}개`
         : "모두 최신 상태예요"
