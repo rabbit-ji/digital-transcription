@@ -1,9 +1,11 @@
 "use client";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import CoverPicker from "@/components/CoverPicker";
 
 interface BookData {
   title: string;
+  cover_url: string | null;
   review: string | null;
   first_sentence: string | null;
   last_sentence: string | null;
@@ -23,6 +25,8 @@ export default function BookEditPage({ params }: { params: Promise<{ id: string 
   const router = useRouter();
 
   const [bookTitle, setBookTitle] = useState("");
+  const [coverImage, setCoverImage] = useState<string | null>(null);
+  const [coverChanged, setCoverChanged] = useState(false);
   const [review, setReview] = useState("");
   const [firstSentence, setFirstSentence] = useState("");
   const [lastSentence, setLastSentence] = useState("");
@@ -54,6 +58,7 @@ export default function BookEditPage({ params }: { params: Promise<{ id: string 
         if (data.error) { setError(data.error); return; }
         const book = data.book as BookData;
         setBookTitle(book.title);
+        setCoverImage(book.cover_url ?? null);
         setReview(book.review ?? "");
         setFirstSentence(book.first_sentence ?? "");
         setLastSentence(book.last_sentence ?? "");
@@ -78,6 +83,8 @@ export default function BookEditPage({ params }: { params: Promise<{ id: string 
           last_sentence: lastSentence,
           recorded_at: recordedAt || null,
           visitor_name: visitorName.trim() || null,
+          // 표지는 바꿨을 때만 보낸다(매 저장마다 이미지 데이터를 다시 보내지 않도록)
+          ...(coverChanged ? { cover_url: coverImage } : {}),
         }),
       });
       const data = await res.json();
@@ -181,6 +188,15 @@ export default function BookEditPage({ params }: { params: Promise<{ id: string 
       <div className="lg:grid lg:grid-cols-2 lg:gap-12">
         {/* 왼쪽: 메타데이터 폼 + 액션 */}
         <div className="space-y-6">
+          {/* 표지 */}
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-stone-600">🖼️ 표지</label>
+            <CoverPicker
+              value={coverImage}
+              onChange={(v) => { setCoverImage(v); setCoverChanged(true); }}
+            />
+          </div>
+
           {/* 방문자 이름 (게스트 또는 기존 값 있을 때) */}
           {(isAdmin === false || visitorName) && (
             <div className="space-y-1.5">

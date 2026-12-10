@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import CoverPicker from "@/components/CoverPicker";
 
 interface BookSearchResult {
   title: string;
@@ -29,6 +30,8 @@ export default function NewBookPage() {
   const [error, setError] = useState("");
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [visitorName, setVisitorName] = useState("");
+  // 표지: 검색 결과의 표지로 시작하고, 직접 올린 사진(썸네일 data URL)으로 바꿀 수 있다
+  const [coverImage, setCoverImage] = useState<string | null>(null);
 
   const [recordedAt, setRecordedAt] = useState("");
   const [review, setReview] = useState("");
@@ -68,6 +71,7 @@ export default function NewBookPage() {
 
   function handleSelect(book: BookSearchResult) {
     setSelected(book);
+    setCoverImage(book.image || null);
     setStep("form");
     setError("");
   }
@@ -78,6 +82,7 @@ export default function NewBookPage() {
       return;
     }
     setSelected(null);
+    setCoverImage(null);
     setStep("form");
     setError("");
   }
@@ -98,8 +103,8 @@ export default function NewBookPage() {
     setError("");
     try {
       const bookBody = selected
-        ? { title: selected.title, author: selected.author, isbn: selected.isbn, cover_url: selected.image, visitor_name: visitorName.trim() || null }
-        : { title: query.trim(), visitor_name: visitorName.trim() || null };
+        ? { title: selected.title, author: selected.author, isbn: selected.isbn, cover_url: coverImage, visitor_name: visitorName.trim() || null }
+        : { title: query.trim(), cover_url: coverImage, visitor_name: visitorName.trim() || null };
       const bookRes = await fetch("/api/books", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -176,19 +181,15 @@ export default function NewBookPage() {
         <div className="lg:grid lg:grid-cols-2 lg:gap-12">
           {/* 왼쪽: 메타데이터 */}
           <div className="space-y-6">
-            {selected && (
-              <div className="flex gap-3 bg-stone-50 rounded-2xl p-4 border border-stone-100">
-                {selected.image ? (
-                  <img src={selected.image} alt="" className="w-12 h-16 object-cover rounded shadow-sm flex-shrink-0" />
-                ) : (
-                  <div className="w-12 h-16 bg-stone-100 rounded flex-shrink-0" />
-                )}
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-stone-800 line-clamp-2">{selected.title}</p>
-                  {selected.author && <p className="text-xs text-stone-500 mt-0.5">{selected.author}</p>}
-                </div>
+            <div className="bg-stone-50 rounded-2xl p-4 border border-stone-100 space-y-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-stone-800 line-clamp-2">
+                  {selected ? selected.title : query.trim()}
+                </p>
+                {selected?.author && <p className="text-xs text-stone-500 mt-0.5">{selected.author}</p>}
               </div>
-            )}
+              <CoverPicker value={coverImage} onChange={setCoverImage} />
+            </div>
 
             {isAdmin === false && (
               <div className="space-y-1.5">

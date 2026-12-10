@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { db, ensureSchema, nowIso, tableName } from "@/lib/db";
 import { COOKIE_NAME, getUserType } from "@/lib/auth";
+import { normalizeCoverUrl } from "@/lib/cover-url";
 
 export async function GET() {
   const cookieStore = await cookies();
@@ -20,10 +21,15 @@ export async function POST(req: Request) {
   await ensureSchema(userType);
   const books = tableName(userType, "books");
   const body = await req.json().catch(() => ({}));
-  const { title, author, isbn, cover_url, recorded_at, visitor_name } = body;
+  const { title, author, isbn, recorded_at, visitor_name } = body;
   if (!title?.trim()) {
     return NextResponse.json({ error: "title은 필수입니다" }, { status: 400 });
   }
+  const cover = normalizeCoverUrl(body.cover_url);
+  if (!cover.ok) {
+    return NextResponse.json({ error: cover.error }, { status: 400 });
+  }
+  const cover_url = cover.value;
   const now = nowIso();
   const result = await db(userType).execute({
     sql: `INSERT INTO ${books} (title, author, isbn, cover_url, visitor_name, recorded_at, created_at, updated_at)

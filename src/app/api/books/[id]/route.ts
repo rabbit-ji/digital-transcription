@@ -5,6 +5,7 @@ import { db, ensureSchema, nowIso, tableName } from "@/lib/db";
 import { COOKIE_NAME, getUserType } from "@/lib/auth";
 import { matchFlower, QuotaExceededError } from "@/lib/gemini";
 import { getSeason, getFlowersBySeason } from "@/lib/flowers";
+import { normalizeCoverUrl } from "@/lib/cover-url";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -45,6 +46,15 @@ export async function PATCH(req: Request, { params }: Params) {
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
 
+  // 표지는 크기·형식을 검증한 값으로 바꿔서 저장한다(원본 사진이 그대로 들어오는 것 방지)
+  if ("cover_url" in body) {
+    const cover = normalizeCoverUrl(body.cover_url);
+    if (!cover.ok) {
+      return NextResponse.json({ error: cover.error }, { status: 400 });
+    }
+    body.cover_url = cover.value;
+  }
+
   // 소감 또는 등록일자 변경 시 꽃 재매칭 여부 판단
   const shouldRematching =
     ("review" in body && body.review?.trim()) ||
@@ -78,7 +88,7 @@ export async function PATCH(req: Request, { params }: Params) {
     }
   }
 
-  const allowed = ["title", "author", "review", "recorded_at", "flower_name", "flower_meaning", "flower_season", "flower_emoji", "flower_reason", "first_sentence", "last_sentence", "visitor_name"];
+  const allowed = ["title", "author", "cover_url", "review", "recorded_at", "flower_name", "flower_meaning", "flower_season", "flower_emoji", "flower_reason", "first_sentence", "last_sentence", "visitor_name"];
   const updates: string[] = [];
   const args: InValue[] = [];
   for (const key of allowed) {
