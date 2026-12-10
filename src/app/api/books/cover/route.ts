@@ -11,7 +11,12 @@ export async function GET(req: Request) {
     const books = await searchBooks(query);
     return NextResponse.json({ books });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "검색 오류";
-    return NextResponse.json({ error: message }, { status: 500 });
+    // 원인(인증키·한도·외부 장애)은 서버 로그(Render Logs)에 남기고,
+    // 사용자에게는 직접 추가라는 우회 경로를 안내한다.
+    console.error("[book-search]", err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: "지금은 책 검색이 잘 안 돼요. 아래 '직접 추가하기'로 책을 추가할 수 있어요." },
+      { status: 502 }
+    );
   }
 }

@@ -12,9 +12,7 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: NAVER_CLIENT_ID
-        sync: false
-      - key: NAVER_CLIENT_SECRET
+      - key: DATA4LIBRARY_AUTH_KEY
         sync: false
       - key: APP_PASSWORD
         sync: false

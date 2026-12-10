@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-interface NaverBook {
+interface BookSearchResult {
   title: string;
   author: string;
   isbn: string;
@@ -21,8 +21,8 @@ type Step = "search" | "form";
 export default function NewBookPage() {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<NaverBook[]>([]);
-  const [selected, setSelected] = useState<NaverBook | null>(null);
+  const [results, setResults] = useState<BookSearchResult[]>([]);
+  const [selected, setSelected] = useState<BookSearchResult | null>(null);
   const [step, setStep] = useState<Step>("search");
   const [searching, setSearching] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -66,7 +66,7 @@ export default function NewBookPage() {
     }
   }
 
-  function handleSelect(book: NaverBook) {
+  function handleSelect(book: BookSearchResult) {
     setSelected(book);
     setStep("form");
     setError("");
